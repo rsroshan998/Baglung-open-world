@@ -1,0 +1,175 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Baglung Open World</title>
+<style>
+body{margin:0;overflow:hidden;font-family:Arial;background:#87ceeb}
+#info{position:absolute;top:12px;left:12px;background:#0009;color:white;padding:12px;border-radius:10px;z-index:2}
+#controls{position:absolute;bottom:25px;left:0;right:0;display:flex;justify-content:space-around;z-index:3}
+button{width:65px;height:65px;border:0;border-radius:50%;background:#222b;color:white;font-size:25px;touch-action:none}
+</style>
+</head>
+<body>
+<div id="info">🇳🇵 BAGLUNG OPEN WORLD<br>Speed: <span id="speed">0</span> km/h</div>
+<div id="controls">
+<button id="left">◀</button>
+<button id="forward">▲</button>
+<button id="back">▼</button>
+<button id="right">▶</button>
+</div>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from "three";
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb,45,180);
+
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x667744,2));
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(-30,60,30);
+sun.castShadow=true;
+scene.add(sun);
+
+// Ground
+const ground=new THREE.Mesh(
+new THREE.PlaneGeometry(400,400),
+new THREE.MeshStandardMaterial({color:0x57934b}));
+ground.rotation.x=-Math.PI/2;
+scene.add(ground);
+
+// Mountains
+function mountain(x,z,r,h,color){
+const m=new THREE.Mesh(new THREE.ConeGeometry(r,h,7),
+new THREE.MeshStandardMaterial({color}));
+m.position.set(x,h/2-2,z);
+scene.add(m);
+}
+for(let i=0;i<24;i++){
+mountain((Math.random()-.5)*260,-65-Math.random()*90,
+18+Math.random()*25,25+Math.random()*45,
+i%2?0x537b48:0x668c58);
+}
+
+// Road
+const road=new THREE.Mesh(new THREE.PlaneGeometry(12,300),
+new THREE.MeshStandardMaterial({color:0x555555}));
+road.rotation.x=-Math.PI/2;
+road.position.set(0,.04,-60);
+scene.add(road);
+
+for(let z=20;z>-200;z-=10){
+const line=new THREE.Mesh(new THREE.BoxGeometry(.18,.04,4),
+new THREE.MeshStandardMaterial({color:0xffffff}));
+line.position.set(0,.08,z);
+scene.add(line);
+}
+
+// Houses
+function house(x,z,color){
+const group=new THREE.Group();
+const body=new THREE.Mesh(new THREE.BoxGeometry(5,4,5),
+new THREE.MeshStandardMaterial({color}));
+body.position.y=2;
+group.add(body);
+const roof=new THREE.Mesh(new THREE.ConeGeometry(4,2.5,4),
+new THREE.MeshStandardMaterial({color:0x713b29}));
+roof.position.y=5.1;
+roof.rotation.y=Math.PI/4;
+group.add(roof);
+group.position.set(x,0,z);
+scene.add(group);
+}
+for(let i=0;i<18;i++){
+house(i%2===0?-13:13,-i*12,
+i%2===0?0xe4c9a0:0xd5d5c0);
+}
+
+// Player character
+const player=new THREE.Group();
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.55,1.1,4,8),
+new THREE.MeshStandardMaterial({color:0x2364aa}));
+body.position.y=1.5;
+player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.48,16,16),
+new THREE.MeshStandardMaterial({color:0xe5b58b}));
+head.position.y=2.55;
+player.add(head);
+player.position.set(0,0,12);
+scene.add(player);
+
+camera.position.set(0,5,19);
+camera.lookAt(player.position);
+
+// Controls
+const keys={};
+const speedText=document.getElementById("speed");
+function bind(id,key){
+const el=document.getElementById(id);
+el.addEventListener("pointerdown",e=>{
+e.preventDefault();keys[key]=true;
+});
+["pointerup","pointercancel","pointerleave"].forEach(ev=>{
+el.addEventListener(ev,()=>keys[key]=false);
+});
+}
+bind("forward","up");
+bind("back","down");
+bind("left","left");
+bind("right","right");
+
+window.addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
+window.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+let velocity=0;
+const clock=new THREE.Clock();
+
+function animate(){
+requestAnimationFrame(animate);
+const dt=Math.min(clock.getDelta(),.05);
+
+if(keys.up||keys.w)velocity=Math.min(velocity+12*dt,12);
+else if(keys.down||keys.s)velocity=Math.max(velocity-12*dt,-5);
+else velocity*=.96;
+
+if(keys.left||keys.a)player.rotation.y+=2*dt;
+if(keys.right||keys.d)player.rotation.y-=2*dt;
+
+player.position.x+=Math.sin(player.rotation.y)*velocity*dt;
+player.position.z+=Math.cos(player.rotation.y)*velocity*dt;
+player.position.x=THREE.MathUtils.clamp(player.position.x,-35,35);
+player.position.z=THREE.MathUtils.clamp(player.position.z,-180,25);
+
+const target=new THREE.Vector3(
+player.position.x-Math.sin(player.rotation.y)*9,
+6,
+player.position.z-Math.cos(player.rotation.y)*9
+);
+camera.position.lerp(target,.08);
+camera.lookAt(player.position.x,1.5,player.position.z);
+
+speedText.textContent=Math.round(Math.abs(velocity)*3.6);
+renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener("resize",()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
